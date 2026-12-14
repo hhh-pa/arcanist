@@ -340,6 +340,7 @@ fn rebuild_script_ships_in_tree() {
 #[test]
 fn init_script_uses_estrict_only_before_php_84() {
     let script = std::fs::read_to_string(repo_root().join("support/init/init-script.php")).unwrap();
+    let script = script.replace("\r\n", "\n");
     let (_, after_guard) = script
         .split_once("if (version_compare(phpversion(), '8.4', '<')) {\n")
         .expect("bootstrap must branch on PHP 8.4");
