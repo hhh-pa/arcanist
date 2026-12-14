@@ -338,6 +338,21 @@ fn rebuild_script_ships_in_tree() {
 }
 
 #[test]
+fn init_script_uses_estrict_only_before_php_84() {
+    let script = std::fs::read_to_string(repo_root().join("support/init/init-script.php")).unwrap();
+    let (_, after_guard) = script
+        .split_once("if (version_compare(phpversion(), '8.4', '<')) {\n")
+        .expect("bootstrap must branch on PHP 8.4");
+    let (branches, _) = after_guard
+        .split_once("\n\n  $config_map = array(")
+        .expect("error-reporting branch must precede the config map");
+    assert_eq!(
+        branches,
+        "    error_reporting(E_ALL | E_STRICT);\n  } else {\n    error_reporting(E_ALL);\n  }"
+    );
+}
+
+#[test]
 #[cfg(unix)]
 fn php_lint_checks_shipped_scripts() {
     // The `php -l` loop over the shipped scripts, hermetic: a fake
