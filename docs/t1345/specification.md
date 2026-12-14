@@ -21,6 +21,12 @@ PHP 8.4 deprecates use of `E_STRICT`. The upstream fix selects
 `E_ALL | E_STRICT` only before PHP 8.4 and `E_ALL` from PHP 8.4 onward. The
 Rust port has not yet applied this change to its retained helper.
 
+The repository's scheduled GitHub Actions run also exposes a quality-gate
+failure in the existing lockfile: `serde_json` 1.0.154 is affected by three
+RustSec advisories, and the locked `serde` and `pin-project-lite` versions are
+yanked. Per the follow-up request to fix the Actions failures, update only
+these affected lockfile entries to patched, non-yanked releases.
+
 ### User scenarios
 
 1. As a user running Rust `arc liberate` with PHP 8.4 or newer, I want the
@@ -31,6 +37,9 @@ Rust port has not yet applied this change to its retained helper.
 3. As a maintainer, I want only relevant upstream behavior represented in the
    Rust port, without merging PHP-only commits or changing unrelated Rust
    workflows.
+4. As a maintainer, I want the locked dependencies to pass the repository's
+   security audit without yanked versions so scheduled and change-triggered
+   quality gates can pass.
 
 ### Functional behavior
 
@@ -51,15 +60,20 @@ changes in this range are PHP-runtime compatibility fixes or suppress PHP
 null-key deprecations that do not apply to the Rust parser; Rust represents
 optional short aliases with `Option` rather than PHP null array keys.
 
+The dependency update changes only `Cargo.lock`; package requirements and
+Arcanist behavior remain unchanged.
+
 ### Acceptance criteria
 
-- [ ] AC1 (S1, S2): `support/init/init-script.php` selects
+- [x] AC1 (S1, S2): `support/init/init-script.php` selects
   `E_ALL | E_STRICT` only when `phpversion()` is less than `8.4`, and selects
   `E_ALL` otherwise.
-- [ ] AC2 (S1, S2): a regression test pins both branches of the shipped
+- [x] AC2 (S1, S2): a regression test pins both branches of the shipped
   bootstrap configuration.
-- [ ] AC3 (S3): the change does not merge upstream commits or add PHP-only
+- [x] AC3 (S3): the change does not merge upstream commits or add PHP-only
   implementation to the Rust CLI.
+- [x] AC4 (S4): `cargo audit --deny warnings` passes with the lockfile's
+  vulnerable and yanked dependency versions updated.
 
 ## Part 2 — Technical specification
 
@@ -79,11 +93,15 @@ optional short aliases with `Option` rather than PHP null array keys.
   functions that have no Rust behavior to represent.
 - Do not add a PHP dependency to the Rust test suite; PHP is not guaranteed to
   be installed in CI.
+- Limit the security remediation to affected lockfile entries; do not broaden
+  dependency requirements or perform unrelated dependency upgrades.
 
 ### Implementation slices
 
 - Slice 1: update the retained PHP bootstrap and add a focused source-contract
   regression test in `rust/`; gate with Rust formatting, tests, and clippy.
+- Slice 2: update the vulnerable/yanked lockfile entries; verify the audit and
+  dependency policy gates, then run the branch's GitHub Actions workflow.
 
 ### TDD plan
 
@@ -93,14 +111,17 @@ optional short aliases with `Option` rather than PHP null array keys.
   liberate_tests` from `rust`. Then update the bootstrap and rerun that test.
 - Run `php -l` on the changed PHP script when PHP is available; CI does not
   require a PHP runtime for this check.
+- Run `cargo audit --deny warnings` and
+  `cargo deny check licenses bans sources` after updating `Cargo.lock`.
 
 ### CI impact
 
 Run the Rust workflow gates applicable to the changed `rust/` code:
 `cargo fmt --all --check`, `cargo test --locked`, and
 `cargo clippy --all-targets -- -D warnings`, plus the repository quality
-gates. No Jenkinsfile, `.arclint`, or GitHub Actions workflow changes are
-needed.
+gates. The scheduled quality-gate failure on master is part of this follow-up;
+use a GitHub Actions run on the task branch to verify the remediation.
+No Jenkinsfile, `.arclint`, or GitHub Actions workflow changes are needed.
 
 ## Out of scope
 
